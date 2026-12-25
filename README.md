@@ -4,7 +4,7 @@
   <p>A place for every file.</p>
   <p>A native Windows file organizer with a Fluent-inspired workspace,<br>clear rules, persistent history and moves you can undo.</p>
 
-  [Download for Windows](https://github.com/hei1sme/tidycore/releases/latest) · [Release notes](https://github.com/hei1sme/tidycore/releases/tag/v2.3.1) · [Report an issue](https://github.com/hei1sme/tidycore/issues)
+  [Download for Windows](https://github.com/hei1sme/tidycore/releases/latest) · [Release notes](https://github.com/hei1sme/tidycore/releases/tag/v2.4.0) · [Report an issue](https://github.com/hei1sme/tidycore/issues)
 </div>
 
 ![TidyCore Activity workspace](assets/screenshots/activity.png)
@@ -16,24 +16,35 @@ and other files move into categories you control. Everything happens locally,
 with a record of what moved and where it went.
 
 - **A Windows-first workspace.** Fluent-inspired navigation, system glyphs,
-  readable state badges and a focused activity view, built with native Qt Widgets.
+  readable state badges, **Light / Dark / Follow Windows** themes with live
+  system theme sync and DWM dark titlebar, built with native Qt Widgets.
 - **History you can search.** Find files by name, category or path; filter organized,
-  undone and attention-needed operations. History survives restarts.
+  undone and attention-needed operations; reveal items in Explorer or copy paths.
+  History survives restarts.
 - **Rules that fit your files.** Flat or nested categories, ignored names/extensions,
-  a configurable stability wait, and optional folder-content categorization.
+  JSON export/import, a configurable stability wait, and optional folder-content
+  categorization.
+- **Preview before you watch.** Use **Preview** to inspect which items would move
+  and where they would go without modifying any files.
 - **Moves with safeguards.** Partial downloads wait, locked files retry, collisions
   receive a numbered name, and symbolic links/junctions stay out of the organizer.
 - **Undo with checks.** Restore unchanged contents to an empty original path.
-  Restored paths stay excluded so the watcher does not immediately sort them again.
-- **Quiet background operation.** Close to the Windows tray, reopen from the icon
-  or launch the EXE again, and explicitly Exit when you want watching to stop.
+  Restored paths stay excluded so the watcher does not immediately sort them again,
+  and you can inspect or remove exclusions in **Settings → Ignored items**.
+- **Quiet background operation.** Close to the Windows tray, open the watched folder
+  or reopen from the tray icon, and explicitly Exit when you want watching to stop.
 
 ## Get started
 
-1. Download **TidyCore-v2.3.1-Windows.zip** from [Releases](https://github.com/hei1sme/tidycore/releases/latest).
-2. Extract it and run **TidyCore.exe**. No Python installation is needed.
-3. Open **Settings → General**, choose a folder, review the rules and save.
-4. Select **Start watching** in Activity for this session, or relaunch to use your saved startup preferences.
+1. Download **TidyCore-Setup-v2.4.0.exe** (installer) or the portable ZIP from
+   [Releases](https://github.com/hei1sme/tidycore/releases/latest).
+2. Run the installer (installs to `C:\Program Files\TidyCore` with a stable path
+   for Windows sign-in startup, Start Menu shortcut, and clean uninstaller), or
+   extract the portable ZIP and run `TidyCore\TidyCore.exe`.
+3. Open **Settings → General**, choose a folder (or drag and drop a folder onto
+   the window), review the rules and save.
+4. Use **Preview** to check planned moves, then select **Start watching** in
+   Activity or relaunch to use your saved startup preferences.
 
 First launch is **paused with no folder selected**. Existing files in the selected
 folder are included after the stability wait. Folders are ignored by default;
@@ -45,16 +56,20 @@ with watching paused and the target temporarily cleared. Move the app outside
 that folder, select the folder again and save. The original settings file and
 history are retained until you explicitly save settings.
 
-The release is a **portable app**, with no setup wizard or uninstaller. Extract it
-to a stable location outside the watched folder. An installer is not needed to run
-it. To remove the app, turn off Windows sign-in startup and exit before deleting
-the executable; local settings/history are retained separately.
+TidyCore ships as both a **Windows installer** (`TidyCore-Setup-v2.4.0.exe`,
+installing to `C:\Program Files\TidyCore` with a Start Menu shortcut, optional
+Desktop shortcut, optional sign-in startup task, and clean uninstaller) and a
+**portable ZIP**. If using the portable ZIP, extract it to a stable location
+outside the watched folder; to remove it, turn off Windows sign-in startup and
+exit before deleting the folder. Local settings/history are retained separately.
 
-The executable is unsigned. Releases include checksums for verifying file
-integrity. Open **About** to check for a newer stable release, or enable **Check
-for updates on launch** in **Settings > General** and save. Startup checks are off
-by default and send a release metadata request to GitHub. Download and install
-updates manually from the releases page. Isolated test mode disables update checks.
+The executable and installer are unsigned. Releases include `SHA256SUMS.txt`
+for verifying file integrity. Open **About** to check for a newer stable release,
+or enable **Check for updates on launch** in **Settings > General** and save.
+When a newer release includes both the installer and `SHA256SUMS.txt`, installed
+builds can download and **verify the SHA-256 checksum** before launching Setup.
+You can always download and install updates manually from the releases page.
+Isolated test mode disables update checks and downloads.
 
 ## Start quietly and watch automatically
 
@@ -135,7 +150,8 @@ Test mode confines watched folders to that data directory and disables Windows
 startup integration. Select its disposable `watch` subfolder in Settings. Do not
 use Downloads, synced folders or other personal data for tests.
 
-Build the portable EXE and ZIP:
+Build the `--onedir` bundle, portable ZIP, and Inno Setup installer (when
+Inno Setup 6 is installed):
 
 ```powershell
 & .\.venv\Scripts\python.exe scripts/build_release.py
@@ -152,7 +168,6 @@ TidyCore is validated as a **Windows desktop application**. It uses same-volume
 Windows rename without a copy/delete fallback. A quiet-period check is a heuristic:
 another application can still write later. Changed contents, occupied originals
 and missing destinations require manual handling rather than a forced undo.
-Persistent undo exclusions currently have no reset control in the UI.
 
 Other operating systems, network shares, cloud sync, alternate data streams,
 hostile path replacement, large-directory performance and physical power-loss

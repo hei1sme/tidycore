@@ -172,6 +172,28 @@ class TidyCoreEngine(FileSystemEventHandler):
                 ok = self.undo_operation(value)
                 signals.command_completed.emit(ok, 'Restored item and excluded its original path from future organization.' if ok else 'Undo failed; see activity for details.')
 
+    def preview_pending_moves(self) -> list[dict]:
+        """Read-only preview of top-level items that would be organized."""
+        if not self.target_folder or not self.target_folder.is_dir():
+            return []
+        planned = []
+        for path in sorted(self.target_folder.iterdir(), key=lambda p: p.name.casefold()):
+            try:
+                if not self._should_process(path):
+                    continue
+                category, subcategory = self._get_category(path)
+            except (OSError, ValueError):
+                continue
+            rel_dir = Path(category) / subcategory if subcategory else Path(category)
+            planned.append({
+                'filename': path.name,
+                'source_path': str(path),
+                'category': f'{category} / {subcategory}' if subcategory else category,
+                'destination_relative': str(rel_dir / path.name),
+                'is_dir': path.is_dir(),
+            })
+        return planned
+
     def initial_scan(self):
         if not self.target_folder or not self.is_running:
             return

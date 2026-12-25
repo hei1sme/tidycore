@@ -3,6 +3,7 @@
   "start_paused": false,
   "start_in_tray": true,
   "check_updates_on_launch": false,
+  "theme": "system",
   "cooldown_period_seconds": 10,
   "folder_handling_strategy": "ignore",
   "ignore_list": [

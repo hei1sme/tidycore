@@ -63,6 +63,10 @@ def validate_config(config: dict[str, Any]) -> dict[str, Any]:
         if not isinstance(value, bool):
             raise ValueError(f'{setting} must be true or false.')
         result[setting] = value
+    theme = result.get('theme', 'system')
+    if theme not in {'system', 'light', 'dark'}:
+        raise ValueError('Theme must be system, light, or dark.')
+    result['theme'] = theme
     cooldown = result.get('cooldown_period_seconds', 5)
     if isinstance(cooldown, bool) or not isinstance(cooldown, (int, float)) or not 1 <= cooldown <= 3600:
         raise ValueError('Cooldown must be between 1 and 3600 seconds.')

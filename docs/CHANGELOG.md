@@ -1,3 +1,11 @@
+# v2.4.0 — Installer, Dark Mode, Startup Fix, and Verified Updates
+
+- Added Inno Setup 6 installer (`TidyCore-Setup-v2.4.0.exe`) targeting `C:\Program Files\TidyCore` with `--onedir` PyInstaller packaging, app icon, Start Menu shortcut, optional Desktop shortcut, optional Windows sign-in task, and clean registry uninstall.
+- Fixed Windows startup detection and re-enabling by reading/writing `StartupApproved\Run` alongside `Run`, plus warning when Windows Startup Apps has disabled TidyCore and retrying tray icon registration after sign-in.
+- Added **Light / Dark / Follow Windows** themes with live Windows color-scheme auto-sync, DWM dark titlebar, left-aligned table headers, card-based settings layout, drag-and-drop folder selection, **Open** / **Reveal** / **Copy path** actions, and an **Update available** banner.
+- Added read-only **Preview** moves dialog, **Restored (undo) exclusions** management UI under **Settings → Ignored items**, **Open watched folder** in the system tray menu, and JSON **Export / Import** for rules and ignore lists.
+- Added SHA-256-verified GitHub Release installer downloads (`ReleaseDownloader`) with host allowlisting and redirect checks.
+
 # v2.3.1 — Optional update checks
 
 - Added an on-demand stable release check in About and an optional startup check in General settings. Downloads and installation remain manual.

@@ -299,3 +299,143 @@ def test_update_controls_use_saved_opt_in_and_show_results(window, monkeypatch):
     assert checks == [True, True]
     window.update_checker.completed.emit('', '')
     assert window.release_status.text() == 'TidyCore is up to date.'
+
+
+def test_theme_validation_and_live_switching(window):
+    settings = window.settings_page
+    idx_dark = settings.theme_combo.findData('dark')
+    idx_light = settings.theme_combo.findData('light')
+    idx_system = settings.theme_combo.findData('system')
+    assert idx_dark >= 0 and idx_light >= 0 and idx_system >= 0
+
+    settings.theme_combo.setCurrentIndex(idx_dark)
+    settings._save_settings()
+    assert config_manager.load_config()['theme'] == 'dark'
+    assert window._theme_mode == 'dark'
+
+    settings.theme_combo.setCurrentIndex(idx_light)
+    settings._save_settings()
+    assert config_manager.load_config()['theme'] == 'light'
+    assert window._theme_mode == 'light'
+
+    with pytest.raises(ValueError, match='Theme'):
+        config_manager.validate_config({'target_folder': '', 'theme': 'neon'})
+
+
+def test_restored_exclusions_ui_lists_and_removes(window):
+    engine = window.engine
+    source = engine.target_folder / 'restore-me.txt'
+    source.write_bytes(b'restore fixture')
+    engine.is_running = True
+    engine._organize_item(str(source))
+    op_id = window.db.get_recent_operations(1)[0]['id']
+    assert engine.undo_operation(op_id)
+    assert window.db.is_restored(str(source))
+
+    settings = window.settings_page
+    settings.refresh_restored_exclusions()
+    assert settings.restored_list_widget.count() == 1
+    assert settings.restored_list_widget.item(0).text() == str(source)
+
+    settings.restored_list_widget.setCurrentRow(0)
+    settings.restored_list_widget.item(0).setSelected(True)
+    assert settings.remove_restored_button.isEnabled()
+    settings._remove_restored_exclusion()
+
+    assert settings.restored_list_widget.count() == 0
+    assert not window.db.is_restored(str(source))
+
+
+def test_drag_and_drop_and_update_banner(window, tmp_path):
+    from PySide6.QtCore import QMimeData, QPointF, Qt, QUrl
+    from PySide6.QtGui import QDropEvent
+
+    folder = tmp_path / 'dropped'
+    folder.mkdir()
+    mime = QMimeData()
+    mime.setUrls([QUrl.fromLocalFile(str(folder))])
+    event = QDropEvent(QPointF(10, 10), Qt.DropAction.CopyAction, mime, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier)
+    window.dropEvent(event)
+    assert window.stacked_widget.currentIndex() == 1
+    assert window.settings_page.folder_path_edit.text() == str(folder)
+
+    window.update_checker.latest_release = {'version': '2.9.0', 'installer_name': 'TidyCore-Setup-v2.9.0.exe', 'installer_url': '', 'checksums_url': ''}
+    window.update_checker.completed.emit('2.9.0', '')
+    assert not window.update_banner.isHidden()
+    assert '2.9.0' in window.update_banner_label.text()
+    assert window.install_update_button.isHidden()  # Hidden in test mode / non-frozen.
+
+
+def test_preview_pending_moves_is_read_only_and_skips_ignored(window):
+    engine = window.engine
+    note = engine.target_folder / 'draft.txt'
+    temp = engine.target_folder / 'download.tmp'
+    restored = engine.target_folder / 'keep-here.txt'
+    note.write_bytes(b'hello')
+    temp.write_bytes(b'partial')
+    restored.write_bytes(b'restored')
+    engine.is_running = True
+    engine._organize_item(str(restored))
+    op_id = window.db.get_recent_operations(1)[0]['id']
+    assert engine.undo_operation(op_id)
+    engine.is_running = False
+
+    planned = engine.preview_pending_moves()
+    assert len(planned) == 1
+    assert planned[0]['filename'] == 'draft.txt'
+    assert planned[0]['category'] == 'Text'
+    assert planned[0]['destination_relative'] == str(Path('Text') / 'draft.txt')
+    assert note.exists() and temp.exists() and restored.exists()
+    assert not (engine.target_folder / 'Text' / 'draft.txt').exists()
+
+
+def test_tray_open_folder_mirrors_valid_target(window):
+    assert window.tray_open_folder_action.isEnabled()
+    assert window.preview_button.isEnabled()
+    saved_target = window.engine.target_folder
+    window.engine.target_folder = None
+    window.refresh_status()
+    assert not window.tray_open_folder_action.isEnabled()
+    assert not window.preview_button.isEnabled()
+    window.engine.target_folder = saved_target
+    window.refresh_status()
+    assert window.tray_open_folder_action.isEnabled()
+    assert window.preview_button.isEnabled()
+
+
+def test_live_system_color_scheme_sync(window):
+    from PySide6.QtCore import Qt
+
+    window.engine.config['theme'] = 'system'
+    window._on_system_color_scheme_changed(Qt.ColorScheme.Dark)
+    assert window._theme_mode == 'dark'
+    window._on_system_color_scheme_changed(Qt.ColorScheme.Light)
+    assert window._theme_mode == 'light'
+
+    window.engine.config['theme'] = 'light'
+    window._on_system_color_scheme_changed(Qt.ColorScheme.Dark)
+    assert window._theme_mode == 'light'
+
+
+def test_rules_export_import_roundtrip_and_invalid_rejection(window, tmp_path):
+    settings = window.settings_page
+    export_file = tmp_path / 'rules.json'
+    settings.export_rules_to_file(export_file)
+    exported = json.loads(export_file.read_text(encoding='utf-8'))
+    assert exported['rules'] == {'Text': ['.txt']}
+
+    # Import valid rules with ignore list.
+    custom = {'rules': {'Documents': {'Notes': ['.md', '.txt']}, 'Images': ['.png']}, 'ignore_list': ['.bak']}
+    import_file = tmp_path / 'custom-rules.json'
+    import_file.write_text(json.dumps(custom), encoding='utf-8')
+    settings.import_rules_from_file(import_file)
+    assert settings._collect_rules_from_tree() == custom['rules']
+    assert settings.ignore_list_widget.count() == 1
+    assert settings.ignore_list_widget.item(0).text() == '.bak'
+
+    # Invalid rules file must raise without mutating current UI.
+    bad_file = tmp_path / 'bad-rules.json'
+    bad_file.write_text(json.dumps({'rules': {'Bad/Name': ['.pdf']}}), encoding='utf-8')
+    with pytest.raises(ValueError):
+        settings.import_rules_from_file(bad_file)
+    assert settings._collect_rules_from_tree() == custom['rules']

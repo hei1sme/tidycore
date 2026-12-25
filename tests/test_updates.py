@@ -131,3 +131,136 @@ def test_isolation_blocks_requests_and_installation(app, mock_feed, tmp_path, mo
             updater.update_manager.download_and_install_update()
     assert executable.read_bytes() == b'fake interpreter'
     assert mock_feed[1] == []
+
+
+def test_parse_release_and_sha256sums():
+    import hashlib
+    from src.tidycore.updater import parse_release, parse_sha256sums
+
+    installer_name = 'TidyCore-Setup-v2.4.0.exe'
+    feed = {
+        'tag_name': 'v2.4.0',
+        'draft': False,
+        'prerelease': False,
+        'assets': [
+            {
+                'name': installer_name,
+                'browser_download_url': f'https://github.com/hei1sme/tidycore/releases/download/v2.4.0/{installer_name}',
+            },
+            {
+                'name': 'SHA256SUMS.txt',
+                'browser_download_url': 'https://github.com/hei1sme/tidycore/releases/download/v2.4.0/SHA256SUMS.txt',
+            },
+        ],
+    }
+    info = parse_release(json.dumps(feed).encode(), '2.3.1')
+    assert info['version'] == '2.4.0'
+    assert info['installer_name'] == installer_name
+    assert info['installer_url'].startswith('https://github.com/')
+    assert info['checksums_url'].startswith('https://github.com/')
+
+    # Untrusted host assets are ignored.
+    bad_feed = dict(feed, assets=[
+        {'name': installer_name, 'browser_download_url': f'https://evil.example/{installer_name}'},
+        {'name': 'SHA256SUMS.txt', 'browser_download_url': 'https://evil.example/SHA256SUMS.txt'},
+    ])
+    bad_info = parse_release(json.dumps(bad_feed).encode(), '2.3.1')
+    assert bad_info['installer_url'] == ''
+    assert bad_info['checksums_url'] == ''
+
+    expected = hashlib.sha256(b'payload').hexdigest()
+    sums = f'{"0" * 64}  other.exe\n{expected}  {installer_name}\n'.encode()
+    assert parse_sha256sums(sums, installer_name) == expected
+    with pytest.raises(ValueError, match='not found'):
+        parse_sha256sums(sums, 'missing.exe')
+
+
+def test_release_downloader_verifies_sha256_and_blocks_bad_host(app, monkeypatch):
+    import hashlib
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+    from pathlib import Path
+    from threading import Thread
+    from PySide6.QtCore import QEventLoop, QTimer
+    from src.tidycore import updater
+
+    payload = b'synthetic installer bytes for verification'
+    good_hash = hashlib.sha256(payload).hexdigest()
+    state = {'sums': f'{good_hash}  TidyCore-Setup-v2.9.0.exe\n'.encode(), 'redirect': False}
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            if self.path == '/checksums':
+                body = state['sums']
+                self.send_response(200)
+                self.send_header('Content-Length', str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+            elif self.path == '/installer':
+                if state['redirect']:
+                    self.send_response(302)
+                    self.send_header('Location', 'https://untrusted.example/evil.exe')
+                    self.end_headers()
+                    return
+                self.send_response(200)
+                self.send_header('Content-Length', str(len(payload)))
+                self.end_headers()
+                self.wfile.write(payload)
+            else:
+                self.send_response(404)
+                self.end_headers()
+
+        def log_message(self, *args):
+            pass
+
+    monkeypatch.setattr(updater, 'ALLOWED_DOWNLOAD_HOSTS', {'127.0.0.1'})
+    with ThreadingHTTPServer(('127.0.0.1', 0), Handler) as server:
+        port = server.server_port
+        thread = Thread(target=server.serve_forever)
+        thread.start()
+        try:
+            release = {
+                'version': '2.9.0',
+                'installer_name': 'TidyCore-Setup-v2.9.0.exe',
+                'checksums_url': f'http://127.0.0.1:{port}/checksums',
+                'installer_url': f'http://127.0.0.1:{port}/installer',
+            }
+
+            # Blocked in test mode.
+            downloader = updater.ReleaseDownloader()
+            assert not downloader.start(release)
+
+            monkeypatch.delenv('TIDYCORE_TEST_MODE')
+
+            def run_download():
+                results = []
+                loop = QEventLoop()
+                d = updater.ReleaseDownloader()
+                d.completed.connect(lambda *res: results.append(res))
+                d.completed.connect(loop.quit)
+                assert d.start(release)
+                QTimer.singleShot(5000, loop, loop.quit)
+                loop.exec()
+                return results[0]
+
+            # Valid checksum passes.
+            path_str, err = run_download()
+            assert err == ''
+            downloaded = Path(path_str)
+            assert downloaded.read_bytes() == payload
+            downloaded.unlink()
+
+            # Tampered checksum fails and deletes file.
+            state['sums'] = f'{"f" * 64}  TidyCore-Setup-v2.9.0.exe\n'.encode()
+            path_str, err = run_download()
+            assert path_str == ''
+            assert 'SHA-256' in err
+
+            # Disallowed redirect host is rejected.
+            state['sums'] = f'{good_hash}  TidyCore-Setup-v2.9.0.exe\n'.encode()
+            state['redirect'] = True
+            path_str, err = run_download()
+            assert path_str == ''
+            assert 'disallowed' in err
+        finally:
+            server.shutdown()
+            thread.join()

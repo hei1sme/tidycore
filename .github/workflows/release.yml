@@ -32,7 +32,14 @@ jobs:
         run: |
           .\.venv\Scripts\python.exe -m pip check
           .\.venv\Scripts\python.exe -m pytest -q
-      - name: Build portable executable
+      - name: Ensure Inno Setup is available
+        if: github.event_name == 'workflow_dispatch'
+        shell: pwsh
+        run: |
+          if (-not (Get-Command iscc -ErrorAction SilentlyContinue) -and -not (Test-Path 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe')) {
+            choco install innosetup -y --no-progress
+          }
+      - name: Build Windows bundle and installer
         if: github.event_name == 'workflow_dispatch'
         shell: pwsh
         run: .\.venv\Scripts\python.exe scripts/build_release.py
@@ -41,5 +48,8 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: TidyCore-Windows
-          path: release/*.zip
+          path: |
+            release/*.zip
+            release/*/*.exe
+            release/*/SHA256SUMS.txt
           if-no-files-found: error

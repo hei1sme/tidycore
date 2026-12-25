@@ -1,5 +1,30 @@
 # Windows validation
 
+## v2.4.0 installer, themes, startup fix, and UX additions
+
+- Native Windows, Python 3.12, project `.venv`. The full regression suite passed
+  **89 tests**. `pip check` and `git diff --check` passed.
+- New automated coverage includes `StartupApproved\Run` disabled detection,
+  re-enabling and dual-key cleanup (fake registry only); `system`/`light`/`dark`
+  theme validation and live switching; `colorSchemeChanged` auto-sync;
+  restored-path exclusion listing/removal in SQLite and Settings UI;
+  drag-and-drop directory selection; read-only `preview_pending_moves()`;
+  tray `Open watched folder` enablement; JSON rules export/import roundtrip and
+  invalid-file rejection; `parse_release()`, `parse_sha256sums()`, allowlisted
+  host enforcement, and `ReleaseDownloader` SHA-256 verification/rejection
+  against a loopback mock server.
+- Built with PyInstaller `--onedir` and Inno Setup 6.7.3 (`SetupIconFile` wired
+  to the rendered `tidycore.ico`):
+  - `TidyCore/TidyCore.exe` SHA-256:
+    `63bc1924119087eddb747208afb217eb0a45b94bf9f55e6d671ca42f9d6ae552`
+  - `TidyCore-Setup-v2.4.0.exe` SHA-256:
+    `b89ce1b36dd1cb7d456ce24cfbd629844b8163d56da73fa29a0b848e2b01b69b`
+- Isolated smoke test of the packaged `v2.4.0` `TidyCore.exe` (`--data-dir` +
+  `--test-mode`, `theme: "system"`) moved a disposable fixture file with exact
+  bytes preserved and SQLite `PRAGMA integrity_check` returned `ok`.
+- Actual Windows sign-out/sign-in boot verification and live GitHub Release
+  download/install remain for manual post-release confirmation.
+
 ## v2.3.1 update-check validation
 
 - The final v2.3.1 executable passed the native Windows smoke check at

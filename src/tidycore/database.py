@@ -139,6 +139,17 @@ class StatisticsDatabase:
             return (conn.execute('SELECT 1 FROM restored_paths WHERE path=?', (str(path),)).fetchone() is not None
                     or conn.execute("SELECT 1 FROM file_operations WHERE source_path=? COLLATE NOCASE AND status IN ('review','pending','undo_pending')", (str(path),)).fetchone() is not None)
 
+    def list_restored_paths(self) -> list[dict]:
+        with self.connection() as conn:
+            return [dict(row) for row in conn.execute(
+                'SELECT path, operation_id FROM restored_paths ORDER BY operation_id DESC'
+            )]
+
+    def remove_restored_path(self, path: str) -> bool:
+        with self.connection() as conn:
+            cursor = conn.execute('DELETE FROM restored_paths WHERE path=?', (str(path),))
+            return cursor.rowcount > 0
+
     def get_operation(self, operation_id):
         with self.connection() as conn:
             row = conn.execute('SELECT * FROM file_operations WHERE id=?', (operation_id,)).fetchone()
